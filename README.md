@@ -18,7 +18,7 @@ the browser. `site/` is all static files: put it on any web server.
 
 ## Your game
 
-A game loop that never returns would freeze a web page. Three ways around it:
+A game loop that never returns would freeze a web page. The ways around it:
 
 **A frame function** (every browser, and natively; see
 [examples/pong/main.py](https://github.com/DerThorsten/pygame-webpacker/blob/main/examples/pong/main.py)): natively it is called in a loop,
@@ -41,6 +41,34 @@ else:
 
 The game imports nothing from pygame-webpacker: it is only the tool that builds
 the page.
+
+`frame` can also be an `async def`: the page then awaits it once per browser
+frame, and the frame can await things itself.
+
+**An async entry point**: a main file with a top level `async def main()` is run
+with `__name__ == "__async_main__"` and `main()` is scheduled on the event loop
+of pyjs, which is always running. The same file runs natively with
+`asyncio.run(main())` (see
+[examples/async/main.py](https://github.com/DerThorsten/pygame-webpacker/blob/main/examples/async/main.py)):
+
+```python
+import asyncio, sys
+
+async def frame(dt=0.0):
+    ...
+
+async def main():
+    await load_things()             # anything awaitable before the game starts
+    if sys.platform == "emscripten":
+        import pyjs
+        pyjs.set_main_loop_callback(frame)
+    else:
+        while await frame() is not False:
+            await asyncio.sleep(1 / 60)
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
 
 **A plain `while running:` loop**, unchanged: `pygame.display.flip()` /
 `update()` and `pygame.time.wait()` / `delay()` give the browser its turn. This

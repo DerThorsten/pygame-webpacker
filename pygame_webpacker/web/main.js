@@ -30,7 +30,7 @@ function fitCanvas() {
  * with `await asyncio.sleep(0)` in its loop and started by asyncio.run(main())
  * (the same as for pygbag). */
 const SETUP = `
-import asyncio, os, runpy, sys, traceback
+import ast, asyncio, inspect, os, runpy, sys, time, traceback
 import pyjs
 sys.path.insert(0, "/app")
 os.chdir("/app")
@@ -44,26 +44,62 @@ def _in_coroutine():
         return False
 
 _in_frame = False
-_set_main_loop_callback = pyjs.set_main_loop_callback
+_async_loop = None  # the task of _drive
+_set_main_loop_callback, _cancel_main_loop = pyjs.set_main_loop_callback, pyjs.cancel_main_loop
+
+def _failed():
+    text = traceback.format_exc()
+    print(text, file=sys.stderr)
+    pyjs.js.globalThis.pygameError(text)  # shown by the page
+
+async def _drive(function):
+    # an async frame function: awaited once per browser frame, by this task
+    # (the emscripten main loop can only call plain functions)
+    global _in_frame
+    last = time.perf_counter()
+    while True:
+        now = time.perf_counter()
+        _in_frame = True
+        try:
+            if await function(now - last) is False:
+                return
+        except Exception:
+            return _failed()
+        finally:
+            _in_frame = False
+        last = now
+        await pyjs.js.globalThis.pygameNextFrame()
 
 def _main_loop_callback(function, fps=0):
-    # the game's frame function, called by the browser: False or an error ends it
+    # the game's frame function, called once per frame: False or an error ends it
+    global _async_loop
+    if _async_loop is not None:
+        cancel_main_loop()
+    if inspect.iscoroutinefunction(function):
+        _async_loop = asyncio.ensure_future(_drive(function))
+        return
     def frame(dt):
         global _in_frame
         _in_frame = True
         try:
             if function(dt) is False:
-                pyjs.cancel_main_loop()
+                _cancel_main_loop()
         except Exception:
-            pyjs.cancel_main_loop()
-            text = traceback.format_exc()
-            print(text, file=sys.stderr)
-            pyjs.js.globalThis.pygameError(text)
+            _cancel_main_loop()
+            _failed()
         finally:
             _in_frame = False
     _set_main_loop_callback(frame, fps)
 
-pyjs.set_main_loop_callback = _main_loop_callback
+def cancel_main_loop():
+    global _async_loop
+    if _async_loop is not None:
+        _async_loop.cancel()
+        _async_loop = None
+    else:
+        _cancel_main_loop()
+
+pyjs.set_main_loop_callback, pyjs.cancel_main_loop = _main_loop_callback, cancel_main_loop
 
 def _pause(awaitable):
     # (in a frame of pyjs.set_main_loop_callback: the browser calls the next one)
@@ -95,10 +131,27 @@ pygame.time.wait = pygame.time.delay = _wait
 # (asyncio.run refuses to start: the browser's event loop always runs)
 asyncio.run = lambda main, **_: asyncio.get_event_loop().run_until_complete(main)
 
+def _done(task):
+    if not task.cancelled() and task.exception() and not isinstance(task.exception(), SystemExit):
+        try:
+            raise task.exception()
+        except BaseException:
+            _failed()
+
 def _pygame_run(entry):
+    # A main file with a top level "async def main()" has an async entry point:
+    # it is run as "__async_main__" (so its "if __name__ == '__main__':
+    # asyncio.run(main())" of the desktop is skipped) and main() is scheduled
+    # on the event loop of pyjs, which is always running.
     sys.argv = [entry]
+    with open(entry, encoding="utf-8") as f:
+        body = ast.parse(f.read()).body
     try:
-        runpy.run_path(entry, run_name="__main__")
+        if any(isinstance(n, ast.AsyncFunctionDef) and n.name == "main" for n in body):
+            main = runpy.run_path(entry, run_name="__async_main__")["main"]
+            asyncio.ensure_future(main()).add_done_callback(_done)
+        else:
+            runpy.run_path(entry, run_name="__main__")
     except SystemExit:
         pass
 `;
