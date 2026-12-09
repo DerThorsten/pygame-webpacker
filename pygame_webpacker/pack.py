@@ -141,8 +141,6 @@ def build(code, out, title=None, main="main.py", packages=(), channel=None, cach
     # the game directory, unpacked at /app in the browser
     with gzip.GzipFile(out / "app.tar.gz", "wb", mtime=0) as gz, tarfile.open(fileobj=gz, mode="w") as tar:
         tar.add(code, arcname=".", filter=_normalized)
-        # for the game's `from pygame_webpacker import set_main_loop_callback`
-        tar.add(Path(__file__).parent / "__init__.py", arcname="./pygame_webpacker/__init__.py", filter=_normalized)
     app = f"app-{content_hash((out / 'app.tar.gz').read_bytes())}.tar.gz"
     (out / "app.tar.gz").rename(out / app)
 

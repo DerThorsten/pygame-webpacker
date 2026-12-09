@@ -25,14 +25,22 @@ A game loop that never returns would freeze a web page. Three ways around it:
 in the browser the browser calls it.
 
 ```python
-from pygame_webpacker import set_main_loop_callback
+import sys
 
-def frame(dt):          # return False to end the game
+def frame(_=None):      # return False to end the game
     ...
     pygame.display.flip()
 
-set_main_loop_callback(frame)
+if sys.platform == "emscripten":
+    import pyjs
+    pyjs.set_main_loop_callback(frame)
+else:
+    while frame() is not False:
+        pass
 ```
+
+The game imports nothing from pygame-webpacker: it is only the tool that builds
+the page.
 
 **A plain `while running:` loop**, unchanged: `pygame.display.flip()` /
 `update()` and `pygame.time.wait()` / `delay()` give the browser its turn. This

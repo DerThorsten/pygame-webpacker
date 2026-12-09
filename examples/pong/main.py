@@ -4,9 +4,9 @@ The same code runs natively and in the browser.
 """
 
 import random
+import sys
 
 import pygame
-from pygame_webpacker import set_main_loop_callback
 
 WIDTH, HEIGHT = 800, 500
 PADDLE_W, PADDLE_H, BALL = 12, 80, 12
@@ -32,7 +32,7 @@ def serve(direction):
 velocity = serve(random.choice((-1, 1)))
 
 
-def frame(_):
+def frame(_=None):
     """one frame; False ends the game"""
     global velocity
     dt = min(clock.tick(60) / 1000, 0.05)
@@ -80,5 +80,10 @@ def frame(_):
     pygame.display.flip()
 
 
-# natively a loop; in the browser the browser calls frame (works in every browser)
-set_main_loop_callback(frame)
+if sys.platform == "emscripten":
+    import pyjs
+
+    pyjs.set_main_loop_callback(frame)  # the browser calls frame (every browser)
+else:
+    while frame() is not False:
+        pass

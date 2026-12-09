@@ -30,7 +30,7 @@ function fitCanvas() {
  * with `await asyncio.sleep(0)` in its loop and started by asyncio.run(main())
  * (the same as for pygbag). */
 const SETUP = `
-import asyncio, os, runpy, sys
+import asyncio, os, runpy, sys, traceback
 import pyjs
 sys.path.insert(0, "/app")
 os.chdir("/app")
@@ -43,16 +43,38 @@ def _in_coroutine():
     except RuntimeError:
         return False
 
+_in_frame = False
+_set_main_loop_callback = pyjs.set_main_loop_callback
+
+def _main_loop_callback(function, fps=0):
+    # the game's frame function, called by the browser: False or an error ends it
+    def frame(dt):
+        global _in_frame
+        _in_frame = True
+        try:
+            if function(dt) is False:
+                pyjs.cancel_main_loop()
+        except Exception:
+            pyjs.cancel_main_loop()
+            text = traceback.format_exc()
+            print(text, file=sys.stderr)
+            pyjs.js.globalThis.pygameError(text)
+        finally:
+            _in_frame = False
+    _set_main_loop_callback(frame, fps)
+
+pyjs.set_main_loop_callback = _main_loop_callback
+
 def _pause(awaitable):
-    # (a frame of pygame_webpacker.set_main_loop_callback: the browser calls the next one)
-    if getattr(sys.modules.get("pygame_webpacker"), "in_frame", False):
+    # (in a frame of pyjs.set_main_loop_callback: the browser calls the next one)
+    if _in_frame:
         return
     if pyjs.can_run_sync():
         pyjs.run_sync(awaitable)
     elif not _in_coroutine():
         raise RuntimeError(
             "This browser cannot pause a running game loop (no JSPI). Use a current Chrome, Edge "
-            "or Firefox, or give the game's frame to pygame_webpacker.set_main_loop_callback, or write "
+            "or Firefox, or give the game's frame function to pyjs.set_main_loop_callback, or write "
             "it as a coroutine: 'await asyncio.sleep(0)' in the loop, started with asyncio.run(main())."
         )
 
@@ -96,7 +118,7 @@ async function main() {
     },
   });
   globalThis.pyjs = pyjs; // for the browser console
-  // an error in a frame of pygame_webpacker.set_main_loop_callback
+  // an error in a frame of pyjs.set_main_loop_callback (SETUP)
   globalThis.pygameError = (text) => { $("status").textContent = text; };
 
   await pyjs.runPythonAsync(SETUP);
