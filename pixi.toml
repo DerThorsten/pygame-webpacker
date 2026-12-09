@@ -1,0 +1,39 @@
+[workspace]
+name = "pygame-webpacker"
+channels = ["conda-forge"]
+platforms = ["osx-arm64", "linux-64", "win-64"]
+
+[dependencies]
+python = "3.14.*"  # the python of the browser build (pyjs)
+
+[pypi-dependencies]
+pygame-ce = ">=2.5.8"
+pygame-webpacker = { path = ".", editable = true }
+
+[tasks.start]
+description = "Run the example game natively"
+cmd = "python main.py"
+cwd = "examples/pong"
+
+[tasks.pack]
+description = "Build the example's web page into site/"
+cmd = "pygame-webpacker examples/pong --out site --title Pong"
+
+[tasks.serve]
+description = "Serve site/ on http://localhost:8000"
+cmd = "python -m http.server -d site 8000"
+depends-on = ["pack"]
+
+# site/ in headless chromium (playwright; its browser lives in .pixi)
+[feature.test.dependencies]
+playwright-python = "*"
+
+[feature.test.activation.env]
+PLAYWRIGHT_BROWSERS_PATH = "$PIXI_PROJECT_ROOT/.pixi/ms-playwright"
+
+[feature.test.tasks.test]
+description = "Load site/ in headless chromium, fail on errors"
+cmd = "playwright install chromium && python tests/test_page.py site --screenshot screenshot.png"
+
+[environments]
+test = ["test"]

@@ -1,0 +1,5 @@
+.pixi/
+site/
+__pycache__/
+*.egg-info/
+dist/
