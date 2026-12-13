@@ -1,5 +1,12 @@
 # pygame-webpacker
 
+> **Deprecated:** pygame-webpacker is no longer developed. Use
+> [pyjs-pack](https://github.com/DerThorsten/pyjs-pack) instead, with
+> `dependencies = ["pygame-ce"]` and `pre-main = "pygame"` in
+> `[tool.pyjs-pack]` of your `pyproject.toml`. Note that pyjs-pack does not
+> suspend a blocking game loop (no JSPI): use
+> `pyjs.set_main_loop_callback(frame)` or an `async def main()`.
+
 Build a static web page from a [pygame](https://pyga.me) game, e.g. for GitHub
 Pages. The game runs in the browser with
 [pyjs](https://github.com/emscripten-forge/pyjs) and the `pygame-ce` of
